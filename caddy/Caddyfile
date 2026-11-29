@@ -6,7 +6,18 @@
 (app) {
 	encode gzip
 	handle_path /api/* {
-		reverse_proxy {args[0]}-api:3000
+		reverse_proxy {args[0]}-api:3000 {
+			# PostgREST ferme une connexion inactive avant Caddy : on la lâche plus tôt,
+			# sinon Caddy la réutilise après sa fermeture et renvoie une 502
+			transport http {
+				keepalive 5s
+			}
+			# une lecture qui tombe quand même sur une connexion fermée est rejouée
+			lb_retries 2
+			lb_retry_match {
+				method GET HEAD
+			}
+		}
 	}
 	handle_path /_shared/* {
 		root * /srv-shared
