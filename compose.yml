@@ -37,7 +37,8 @@ services:
     restart: unless-stopped
     environment:
       TZ: CET-1CEST,M3.5.0,M10.5.0/3
-      # lecture de Last.fm pour Signal (jobs/lastfm.sh)
+      # écoutes de Signal (jobs/listenbrainz.sh) ; Last.fm pour les compléments
+      LISTENBRAINZ_USER: ${LISTENBRAINZ_USER:-Arekiyoh}
       LASTFM_API_KEY: ${LASTFM_API_KEY:-}
       LASTFM_USERNAME: ${LASTFM_USERNAME:-}
       # Ekus : e-mails des profils recopiés dans la politique Access « Ekus famille » (backup/ekus-acces.sh)
