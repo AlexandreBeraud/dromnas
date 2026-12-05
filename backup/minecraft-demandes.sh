@@ -16,9 +16,9 @@ sql() { docker exec -i db psql -U drom -d hub -v ON_ERROR_STOP=1 -AtX "$@"; }
 # zips envoyés dont l'import n'a jamais été demandé
 find "$IMPORTS" -maxdepth 1 -name '*.zip' -mtime +1 -delete 2>/dev/null
 
-ligne=$(echo "select id, action, coalesce(profil, ''), coalesce(monde, ''), coalesce(graine, ''), coalesce(pseudo, '') from mc_prendre();" | sql -F '|') || exit 1
+ligne=$(echo "select id, action, coalesce(profil, ''), coalesce(monde, ''), coalesce(graine, ''), coalesce(pseudo, ''), coalesce(reglages::text, '') from mc_prendre();" | sql -F '|') || exit 1
 [ -n "$ligne" ] || exit 0
-IFS='|' read -r id action profil monde graine pseudo <<FIN
+IFS='|' read -r id action profil monde graine pseudo reglages <<FIN
 $ligne
 FIN
 
@@ -74,6 +74,12 @@ relancer() {
 }
 
 pseudo_autorise() { grep -qix "$1" "$DONNEES/joueurs.txt" 2>/dev/null; }
+est_op() { grep -qix "$1" "$DONNEES/ops.txt" 2>/dev/null; }
+# ops.txt n'existe qu'une fois les opérateurs gérés par la page : on part des ops actuels
+ops_init() {
+  [ -f "$DONNEES/ops.txt" ] && return
+  jq -r '.[].name' "$DONNEES/$actif_profil/ops.json" 2>/dev/null | grep -E '^[A-Za-z0-9_]{3,16}$' > "$DONNEES/ops.txt" || true
+}
 
 case "$action" in
   sauvegarder)
@@ -97,8 +103,51 @@ case "$action" in
     [ "$(grep -civx "$pseudo" "$DONNEES/joueurs.txt")" -gt 0 ] || refuser "Il faut garder au moins un joueur."
     occupe
     grep -vix "$pseudo" "$DONNEES/joueurs.txt" > "$DONNEES/joueurs.txt.tmp" && mv "$DONNEES/joueurs.txt.tmp" "$DONNEES/joueurs.txt"
+    if est_op "$pseudo"; then
+      grep -vix "$pseudo" "$DONNEES/ops.txt" > "$DONNEES/ops.txt.tmp" || true
+      mv "$DONNEES/ops.txt.tmp" "$DONNEES/ops.txt"
+    fi
     relancer "$actif_profil" "$actif_monde"
     terminer faite "$pseudo retiré, serveur relancé." ;;
+
+  op_ajouter)
+    pseudo_autorise "$pseudo" || refuser "$pseudo n'est pas un joueur autorisé."
+    ops_init
+    est_op "$pseudo" && refuser "$pseudo est déjà op."
+    occupe
+    nom=$(grep -ix "$pseudo" "$DONNEES/joueurs.txt" | head -1)
+    echo "$nom" >> "$DONNEES/ops.txt"
+    relancer "$actif_profil" "$actif_monde"
+    terminer faite "$nom est op, serveur relancé." ;;
+
+  op_retirer)
+    ops_init
+    est_op "$pseudo" || refuser "$pseudo n'est pas op."
+    occupe
+    grep -vix "$pseudo" "$DONNEES/ops.txt" > "$DONNEES/ops.txt.tmp" || true
+    mv "$DONNEES/ops.txt.tmp" "$DONNEES/ops.txt"
+    relancer "$actif_profil" "$actif_monde"
+    terminer faite "$pseudo n'est plus op, serveur relancé." ;;
+
+  reglages)
+    [ -f "$DEPOT/minecraft/profils/$profil.env" ] || refuser "Pas de profil $profil dans le dépôt."
+    # valeurs connues seulement, la base les a déjà vérifiées
+    mode=$(printf '%s' "$reglages" | jq -r '.mode // empty')
+    difficulte=$(printf '%s' "$reglages" | jq -r '.difficulte // empty')
+    imposer=$(printf '%s' "$reglages" | jq -r '.imposer | tostring')
+    pvp=$(printf '%s' "$reglages" | jq -r '.pvp | tostring')
+    vol=$(printf '%s' "$reglages" | jq -r '.vol | tostring')
+    valide '^(survival|creative|adventure|spectator)$' "$mode" || refuser "Mode de jeu inconnu."
+    valide '^(peaceful|easy|normal|hard)$' "$difficulte" || refuser "Difficulté inconnue."
+    for b in "$imposer" "$pvp" "$vol"; do valide '^(true|false)$' "$b" || refuser "Réglage invalide."; done
+    [ "$profil" != "$actif_profil" ] || occupe
+    mkdir -p "$DONNEES/$profil"
+    printf 'MODE=%s\nDIFFICULTY=%s\nFORCE_GAMEMODE=%s\nPVP=%s\nALLOW_FLIGHT=%s\n' "$mode" "$difficulte" "$imposer" "$pvp" "$vol" > "$DONNEES/$profil/reglages.env"
+    if [ "$profil" = "$actif_profil" ]; then
+      relancer "$actif_profil" "$actif_monde"
+      terminer faite "Réglages de $profil appliqués, serveur relancé."
+    fi
+    terminer faite "Réglages de $profil enregistrés : ils serviront au prochain démarrage de ce profil." ;;
 
   monde_jouer)
     [ "$monde" != "$actif_monde" ] || refuser "$monde est déjà le monde en service."

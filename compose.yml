@@ -273,6 +273,8 @@ services:
       ENFORCE_WHITELIST: "true"
       # whitelist.json refait à chaque démarrage depuis WHITELIST (ajouts et retraits)
       EXISTING_WHITELIST_FILE: SYNCHRONIZE
+      # ops.json refait depuis OPS (ops.txt) quand la page gère les opérateurs
+      EXISTING_OPS_FILE: SYNCHRONIZE
       # Java écoute en interne, lazymc prend le 25565
       SERVER_PORT: 25566
       SERVER_RUNNER: /usr/local/bin/lazymc-runner

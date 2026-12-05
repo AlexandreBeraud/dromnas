@@ -88,10 +88,21 @@ profils=$(for f in /volume1/docker/dromnas/minecraft/profils/*.env; do
     printf '%s' "$m" | grep -Eq '^[A-Za-z0-9][A-Za-z0-9_-]{0,39}$' || continue
     printf '{"nom":"%s","taille":%s,"modifie":%s}\n' "$m" "$(du -sk "$d" | cut -f1)" "$(stat -c %Y "$l")"
   done | liste)
-  printf '{"id":"%s","version":%s,"memoire":%s,"mondes":[%s]}\n' "$p" \
-    "$(j "$(sed -n 's/^LAZYMC_VERSION=//p' "$f" | tr -d '\r')")" "$(j "$(sed -n 's/^MEMORY=//p' "$f" | tr -d '\r')")" "$mondes"
+  # réglages : ceux choisis sur la page, sinon ceux du server.properties
+  r=$DONNEES/$p/reglages.env; sp=$DONNEES/$p/server.properties
+  val() { v=$(sed -n "s/^$1=//p" "$r" 2>/dev/null | tr -d '\r'); [ -n "$v" ] || v=$(sed -n "s/^$2=//p" "$sp" 2>/dev/null | tr -d '\r'); printf '%s' "$v"; }
+  reglages=$(printf '{"mode":%s,"difficulte":%s,"imposer":%s,"pvp":%s,"vol":%s}' \
+    "$(j "$(val MODE gamemode)")" "$(j "$(val DIFFICULTY difficulty)")" "$(j "$(val FORCE_GAMEMODE force-gamemode)")" "$(j "$(val PVP pvp)")" "$(j "$(val ALLOW_FLIGHT allow-flight)")")
+  printf '{"id":"%s","version":%s,"memoire":%s,"reglages":%s,"mondes":[%s]}\n' "$p" \
+    "$(j "$(sed -n 's/^LAZYMC_VERSION=//p' "$f" | tr -d '\r')")" "$(j "$(sed -n 's/^MEMORY=//p' "$f" | tr -d '\r')")" "$reglages" "$mondes"
 done | liste)
 autorises=$(sed 's/\r$//' "$DONNEES/joueurs.txt" 2>/dev/null | grep -E '^[A-Za-z0-9_]{3,16}$' | sed 's/.*/"&"/' | liste)
+# ops.txt s'il existe, sinon les ops actuels du profil en service
+if [ -f "$DONNEES/ops.txt" ]; then
+  ops=$(sed 's/\r$//' "$DONNEES/ops.txt" | grep -E '^[A-Za-z0-9_]{3,16}$' | sed 's/.*/"&"/' | liste)
+else
+  ops=$(jq -r '.[].name' "$DONNEES/$choix_profil/ops.json" 2>/dev/null | grep -E '^[A-Za-z0-9_]{3,16}$' | sed 's/.*/"&"/' | liste)
+fi
 archives=$(for a in /volume1/backup/minecraft/archives/*.tar.gz; do
   [ -f "$a" ] || continue
   n=${a##*/}
@@ -114,6 +125,7 @@ cat > "$DEST/minecraft.json.tmp" <<FIN
   "choix": { "profil": $(j "$choix_profil"), "monde": $(j "$choix_monde") },
   "profils": [$profils],
   "autorises": [$autorises],
+  "ops": [$ops],
   "archives": [$archives]
 }
 FIN

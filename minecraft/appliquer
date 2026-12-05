@@ -7,7 +7,8 @@
 # Il écrit, dans /volume1/applis/minecraft :
 #   actif.env  le fichier du profil (minecraft/profils/<profil>.env) + LEVEL + WHITELIST
 #   actif      lien vers le dossier du profil, monté sur /data
-# et lit joueurs.txt (un pseudo Java par ligne).
+# et lit joueurs.txt (un pseudo Java par ligne), ops.txt (opérateurs, parmi les joueurs)
+# et <profil>/reglages.env (mode de jeu, difficulté, PvP, vol).
 set -eu
 
 DEPOT=$(cd "$(dirname "$0")" && pwd)
@@ -29,6 +30,15 @@ fichier=$DEPOT/profils/$profil.env
 joueurs=$(sed 's/\r$//' "$DONNEES/joueurs.txt" 2>/dev/null | grep -E '^[A-Za-z0-9_]{3,16}$' | paste -sd, - || true)
 [ -n "$joueurs" ] || erreur "$DONNEES/joueurs.txt est vide ou absent : le serveur refuserait tout le monde"
 
+# opérateurs : seulement s'ils sont aussi autorisés
+ops=
+gere_ops=non
+if [ -f "$DONNEES/ops.txt" ]; then
+  gere_ops=oui
+  ops=$(sed 's/\r$//' "$DONNEES/ops.txt" | grep -E '^[A-Za-z0-9_]{3,16}$' \
+    | while read -r o; do printf '%s\n' "$joueurs" | tr ',' '\n' | grep -qix "$o" && echo "$o"; done | paste -sd, - || true)
+fi
+
 if [ ! -d "$DONNEES/$profil" ]; then
   mkdir -p "$DONNEES/$profil"
   chown 1000:1000 "$DONNEES/$profil" 2>/dev/null || true
@@ -37,12 +47,22 @@ fi
 {
   echo "# écrit par minecraft/appliquer le $(date '+%F %T') : ne pas modifier à la main"
   echo "MC_PROFIL=$profil"
-  sed 's/\r$//' "$fichier" | grep -Ev '^(MC_PROFIL|LEVEL|SEED|WHITELIST)='
+  sed 's/\r$//' "$fichier" | grep -Ev '^(MC_PROFIL|LEVEL|SEED|WHITELIST|OPS|MODE|DIFFICULTY|FORCE_GAMEMODE|PVP|ALLOW_FLIGHT)='
+  # réglages du profil choisis sur la page, valeurs connues seulement
+  sed 's/\r$//' "$DONNEES/$profil/reglages.env" 2>/dev/null \
+    | grep -E '^(MODE=(survival|creative|adventure|spectator)|DIFFICULTY=(peaceful|easy|normal|hard)|(FORCE_GAMEMODE|PVP|ALLOW_FLIGHT)=(true|false))$' || true
   echo "LEVEL=$monde"
   if [ -n "$graine" ]; then echo "SEED=$graine"; fi
   echo "WHITELIST=$joueurs"
+  if [ "$gere_ops" = oui ] && [ -n "$ops" ]; then echo "OPS=$ops"; fi
 } > "$DONNEES/actif.env.tmp"
 mv "$DONNEES/actif.env.tmp" "$DONNEES/actif.env"
 ln -sfn "$profil" "$DONNEES/actif"
 
-echo "ok : profil $profil, monde $monde, joueurs $joueurs"
+# plus aucun opérateur : itzg ne touche pas à ops.json sans OPS, on le vide nous-mêmes
+if [ "$gere_ops" = oui ] && [ -z "$ops" ]; then
+  echo '[]' > "$DONNEES/$profil/ops.json"
+  chown 1000:1000 "$DONNEES/$profil/ops.json" 2>/dev/null || true
+fi
+
+echo "ok : profil $profil, monde $monde, joueurs $joueurs${ops:+, ops $ops}"
