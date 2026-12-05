@@ -54,6 +54,8 @@ services:
       - /volume1/docker/repos:/volume1/docker/repos
       - ./vaultwarden:/dromnas/vaultwarden:ro
       - /volume1:/volume1:ro
+      # Minecraft : actif.env, lien actif et joueurs.txt (minecraft/appliquer)
+      - /volume1/applis/minecraft:/volume1/applis/minecraft
       - type: bind
         source: /mnt/@usb
         target: /usb
@@ -256,13 +258,12 @@ services:
     image: dromnas-minecraft:${MC_JAVA:-java17}
     container_name: minecraft
     restart: unless-stopped
+    # profil, monde (LEVEL) et joueurs (WHITELIST) choisis : écrit par minecraft/appliquer
     env_file:
-      - ./minecraft/profils/${MC_PROFIL:-star-academy}.env
+      - /volume1/applis/minecraft/actif.env
     environment:
       EULA: "TRUE"
       TZ: Europe/Paris
-      # dossier du monde dans celui du profil
-      LEVEL: ${MC_MONDE:-world}
       USE_AIKAR_FLAGS: "true"
       MAX_PLAYERS: 4
       VIEW_DISTANCE: 8
@@ -270,12 +271,14 @@ services:
       ONLINE_MODE: "true"
       ENABLE_WHITELIST: "true"
       ENFORCE_WHITELIST: "true"
-      WHITELIST: ${MC_JOUEURS:-}
+      # whitelist.json refait à chaque démarrage depuis WHITELIST (ajouts et retraits)
+      EXISTING_WHITELIST_FILE: SYNCHRONIZE
       # Java écoute en interne, lazymc prend le 25565
       SERVER_PORT: 25566
       SERVER_RUNNER: /usr/local/bin/lazymc-runner
     volumes:
-      - /volume1/applis/minecraft/${MC_PROFIL:-star-academy}:/data
+      # lien vers le dossier du profil actif
+      - /volume1/applis/minecraft/actif:/data
     # Java endormi = pas de réponse : le test de santé d'itzg le croirait en panne
     healthcheck:
       disable: true

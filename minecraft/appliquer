@@ -1,0 +1,45 @@
+#!/bin/sh
+# Écrit le choix du serveur Minecraft : profil, monde et joueurs autorisés.
+#   appliquer <profil> <monde>
+# Lancé par le conteneur cron (demandes de la page Minecraft du Hub) ou à la main avec sudo.
+# Ne relance rien : il faut ensuite « docker compose up -d minecraft ».
+#
+# Il écrit, dans /volume1/applis/minecraft :
+#   actif.env  le fichier du profil (minecraft/profils/<profil>.env) + LEVEL + WHITELIST
+#   actif      lien vers le dossier du profil, monté sur /data
+# et lit joueurs.txt (un pseudo Java par ligne).
+set -eu
+
+DEPOT=$(cd "$(dirname "$0")" && pwd)
+DONNEES=/volume1/applis/minecraft
+profil=${1:-}
+monde=${2:-}
+
+erreur() { echo "appliquer : $*" >&2; exit 1; }
+
+printf '%s' "$profil" | grep -Eq '^[a-z0-9][a-z0-9-]{0,39}$' || erreur "profil invalide : « $profil »"
+printf '%s' "$monde" | grep -Eq '^[A-Za-z0-9][A-Za-z0-9_-]{0,39}$' || erreur "monde invalide : « $monde »"
+
+# seuls les profils du dépôt sont acceptés
+fichier=$DEPOT/profils/$profil.env
+[ -f "$fichier" ] || erreur "pas de profil « $profil » dans minecraft/profils"
+
+joueurs=$(sed 's/\r$//' "$DONNEES/joueurs.txt" 2>/dev/null | grep -E '^[A-Za-z0-9_]{3,16}$' | paste -sd, - || true)
+[ -n "$joueurs" ] || erreur "$DONNEES/joueurs.txt est vide ou absent : le serveur refuserait tout le monde"
+
+if [ ! -d "$DONNEES/$profil" ]; then
+  mkdir -p "$DONNEES/$profil"
+  chown 1000:1000 "$DONNEES/$profil" 2>/dev/null || true
+fi
+
+{
+  echo "# écrit par minecraft/appliquer le $(date '+%F %T') : ne pas modifier à la main"
+  echo "MC_PROFIL=$profil"
+  sed 's/\r$//' "$fichier" | grep -Ev '^(MC_PROFIL|LEVEL|WHITELIST)='
+  echo "LEVEL=$monde"
+  echo "WHITELIST=$joueurs"
+} > "$DONNEES/actif.env.tmp"
+mv "$DONNEES/actif.env.tmp" "$DONNEES/actif.env"
+ln -sfn "$profil" "$DONNEES/actif"
+
+echo "ok : profil $profil, monde $monde, joueurs $joueurs"

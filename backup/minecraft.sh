@@ -12,6 +12,7 @@ mkdir -p "$DEST/$JOUR"
 
 # profil monté dans le conteneur, le seul qui peut tourner
 actif=$(docker inspect minecraft --format '{{range .Mounts}}{{if eq .Destination "/data"}}{{.Source}}{{end}}{{end}}' 2>/dev/null || true)
+actif=$(readlink -f "$actif" 2>/dev/null || echo "$actif")
 actif=${actif##*/}
 
 # serveur réveillé ? on suspend l'écriture du monde le temps de l'archive
@@ -27,6 +28,8 @@ erreurs=0
 total=0
 for dossier in "$SRC"/*/; do
   [ -d "$dossier" ] || continue
+  # le lien actif mène à un profil déjà archivé
+  [ -L "${dossier%/}" ] && continue
   profil=$(basename "$dossier")
   # un monde = un dossier avec un level.dat
   elements=

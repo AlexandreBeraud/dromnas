@@ -28,6 +28,7 @@ joueurs=""; mem_util=null; mem_lim=null
 statut=$(docker inspect minecraft --format '{{.State.Status}}' 2>/dev/null || true)
 if [ -n "$statut" ]; then
   source_data=$(docker inspect minecraft --format '{{range .Mounts}}{{if eq .Destination "/data"}}{{.Source}}{{end}}{{end}}')
+  source_data=$(readlink -f "$source_data" 2>/dev/null || echo "$source_data")
   profil=${source_data##*/}
   env_mc=$(docker inspect minecraft --format '{{range .Config.Env}}{{println .}}{{end}}')
   monde=$(printf '%s\n' "$env_mc" | sed -n 's/^LEVEL=//p' | head -1)
