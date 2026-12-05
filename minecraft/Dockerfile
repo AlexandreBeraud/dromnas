@@ -1,16 +1,22 @@
 # Minecraft (itzg) + lazymc, qui réveille le serveur à la connexion et l'arrête quand il est vide
+
 # java17 pour la 1.20.1 ; un pack en 1.21 demandera java21 (MC_JAVA dans le .env)
 ARG JAVA=java17
+
+# lazymc compilé en statique (musl) : le binaire officiel veut une glibc 2.34,
+# l'image java17 d'itzg (Ubuntu 20.04) n'a que la 2.31
+FROM rust:1-alpine AS lazymc
+RUN apk add --no-cache musl-dev git
+# v0.2.11, épinglée sur son commit
+RUN cargo install --locked --no-default-features --root /out \
+    --git https://github.com/timvisee/lazymc --rev d058164aa6012b216eaae28e5581a6130dfeb7e6 lazymc
+
 FROM itzg/minecraft-server:${JAVA}
 
-ARG LAZYMC=0.2.11
-ADD https://github.com/timvisee/lazymc/releases/download/v${LAZYMC}/lazymc-v${LAZYMC}-linux-x64 /usr/local/bin/lazymc
-RUN echo "9332f3d39fc030cc38e95f636d901404dc1c0cbf41df809692f3951858d03606  /usr/local/bin/lazymc" | sha256sum -c - \
- && chmod 755 /usr/local/bin/lazymc
-
+COPY --from=lazymc /out/bin/lazymc /usr/local/bin/lazymc
 COPY lazymc-runner /usr/local/bin/lazymc-runner
 COPY lazymc.toml /etc/lazymc.toml
 # au cas où Git sous Windows aurait mis des CRLF ; droits refaits, ceux du NAS ne suivent pas
 RUN sed -i 's/\r$//' /usr/local/bin/lazymc-runner /etc/lazymc.toml \
- && chmod 755 /usr/local/bin/lazymc-runner \
+ && chmod 755 /usr/local/bin/lazymc /usr/local/bin/lazymc-runner \
  && chmod 644 /etc/lazymc.toml
