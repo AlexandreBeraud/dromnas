@@ -10,6 +10,7 @@ RUN echo "9332f3d39fc030cc38e95f636d901404dc1c0cbf41df809692f3951858d03606  /usr
 
 COPY lazymc-runner /usr/local/bin/lazymc-runner
 COPY lazymc.toml /etc/lazymc.toml
-# au cas où Git sous Windows aurait mis des CRLF
+# au cas où Git sous Windows aurait mis des CRLF ; droits refaits, ceux du NAS ne suivent pas
 RUN sed -i 's/\r$//' /usr/local/bin/lazymc-runner /etc/lazymc.toml \
- && chmod 755 /usr/local/bin/lazymc-runner
+ && chmod 755 /usr/local/bin/lazymc-runner \
+ && chmod 644 /etc/lazymc.toml
