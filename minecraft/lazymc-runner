@@ -18,6 +18,9 @@ done
 version=${LAZYMC_VERSION:-1.20.1}
 protocole=${LAZYMC_PROTOCOLE:-763}
 
+# installation réussie : on remet à zéro le compteur de minecraft/demarrer
+rm -f /data/.echecs
+
 sed -e "s|@COMMANDE@|$*|" -e "s|@VERSION@|$version|" -e "s|@PROTOCOLE@|$protocole|" \
   /etc/lazymc.toml > /data/lazymc.toml
 exec lazymc start --config /data/lazymc.toml

@@ -1,0 +1,20 @@
+#!/bin/bash
+# Avant le démarrage d'itzg : si les derniers démarrages ont échoué (pseudo introuvable,
+# Playerdb ou CurseForge en panne...), on patiente de plus en plus longtemps au lieu de
+# boucler toutes les 10 secondes. lazymc-runner remet le compteur à zéro.
+f=/data/.echecs
+n=$(cat "$f" 2>/dev/null || echo 0)
+[[ $n =~ ^[0-9]+$ ]] || n=0
+
+if [ "$n" -gt 0 ]; then
+  attente=$(( n * 60 ))
+  [ "$attente" -gt 900 ] && attente=900
+  echo "[dromnas] $n démarrage(s) raté(s) de suite, nouvel essai dans ${attente} s"
+  # arrêt du conteneur pendant l'attente : on sort tout de suite
+  trap 'exit 0' INT TERM
+  sleep "$attente" & wait $!
+  trap - INT TERM
+fi
+
+echo $(( n + 1 )) > "$f"
+exec /image/scripts/start "$@"

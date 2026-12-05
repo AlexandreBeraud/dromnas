@@ -20,9 +20,12 @@ RUN cargo update -p libc -p getrandom \
 FROM itzg/minecraft-server:${JAVA}
 
 COPY --from=lazymc /lazymc /usr/local/bin/lazymc
+COPY demarrer /usr/local/bin/demarrer
 COPY lazymc-runner /usr/local/bin/lazymc-runner
 COPY lazymc.toml /etc/lazymc.toml
 # au cas où Git sous Windows aurait mis des CRLF ; droits refaits, ceux du NAS ne suivent pas
-RUN sed -i 's/\r$//' /usr/local/bin/lazymc-runner /etc/lazymc.toml \
- && chmod 755 /usr/local/bin/lazymc /usr/local/bin/lazymc-runner \
+RUN sed -i 's/\r$//' /usr/local/bin/demarrer /usr/local/bin/lazymc-runner /etc/lazymc.toml \
+ && chmod 755 /usr/local/bin/lazymc /usr/local/bin/demarrer /usr/local/bin/lazymc-runner \
  && chmod 644 /etc/lazymc.toml
+
+ENTRYPOINT [ "/usr/local/bin/demarrer" ]
