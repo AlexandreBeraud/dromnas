@@ -298,7 +298,8 @@ services:
     image: node:22-alpine
     container_name: mc-import
     restart: unless-stopped
-    user: "1000:1000"
+    # root comme daglega-uploads : les ACL d'UGOS du dépôt empêchent l'uid 1000 de lire /app
+    user: "0:0"
     environment:
       MC_IMPORT_MAX_GO: "4"
     volumes:
