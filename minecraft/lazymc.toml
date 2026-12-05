@@ -1,0 +1,44 @@
+# Recopié dans /data/lazymc.toml à chaque démarrage, avec la commande java d'itzg
+# et la version du profil (minecraft/profils/)
+[public]
+address = "0.0.0.0:25565"
+version = "@VERSION@"
+protocol = @PROTOCOLE@
+
+[server]
+address = "127.0.0.1:25566"
+directory = "/data"
+command = "@COMMANDE@"
+# arrêter Java pour de bon (et rendre la RAM), pas le mettre en pause
+freeze_process = false
+wake_on_start = false
+wake_on_crash = false
+# un serveur moddé met du temps à démarrer sur le N100
+start_timeout = 600
+stop_timeout = 150
+
+[time]
+sleep_after = 300
+minimum_online_time = 120
+
+[motd]
+sleeping = "§7Le serveur dort.\n§2Connecte-toi pour le réveiller."
+starting = "§2Le serveur démarre...\n§7Encore une ou deux minutes."
+stopping = "§7Le serveur s'endort...\n§7Réessaie dans une minute."
+from_server = false
+
+[join]
+methods = ["kick"]
+
+[join.kick]
+starting = "Le serveur démarre.\n\nReviens dans 2 minutes."
+stopping = "Le serveur s'endort.\n\nRéessaie dans une minute pour le réveiller."
+
+[rcon]
+enabled = false
+
+[advanced]
+rewrite_server_properties = true
+
+[config]
+version = "0.2.11"

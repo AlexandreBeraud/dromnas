@@ -1,0 +1,23 @@
+#!/bin/bash
+# itzg appelle ce script à la place de mc-server-runner : [ses options] -- java ...
+# On garde la commande java calculée par itzg et on la confie à lazymc.
+set -euo pipefail
+
+while [ $# -gt 0 ] && [ "$1" != "--" ]; do shift; done
+[ $# -gt 0 ] && shift
+
+# la commande va telle quelle dans le .toml : rien d'exotique dedans
+for a in "$@"; do
+  if [[ ! $a =~ ^[A-Za-z0-9._:/=+,@%-]+$ ]]; then
+    echo "lazymc-runner : argument inattendu : $a" >&2
+    exit 1
+  fi
+done
+
+# version et protocole affichés par lazymc quand le serveur dort (viennent du profil)
+version=${LAZYMC_VERSION:-1.20.1}
+protocole=${LAZYMC_PROTOCOLE:-763}
+
+sed -e "s|@COMMANDE@|$*|" -e "s|@VERSION@|$version|" -e "s|@PROTOCOLE@|$protocole|" \
+  /etc/lazymc.toml > /data/lazymc.toml
+exec lazymc start --config /data/lazymc.toml

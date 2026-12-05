@@ -246,6 +246,67 @@ services:
       db:
         condition: service_healthy
 
+  # Minecraft : un profil = un pack (minecraft/profils/<profil>.env) et son dossier à lui ;
+  # lazymc le réveille à la connexion et l'arrête après 5 min sans joueur
+  minecraft:
+    build:
+      context: ./minecraft
+      args:
+        JAVA: ${MC_JAVA:-java17}
+    image: dromnas-minecraft:${MC_JAVA:-java17}
+    container_name: minecraft
+    restart: unless-stopped
+    env_file:
+      - ./minecraft/profils/${MC_PROFIL:-star-academy}.env
+    environment:
+      EULA: "TRUE"
+      TZ: Europe/Paris
+      # dossier du monde dans celui du profil
+      LEVEL: ${MC_MONDE:-world}
+      USE_AIKAR_FLAGS: "true"
+      MAX_PLAYERS: 4
+      VIEW_DISTANCE: 8
+      SIMULATION_DISTANCE: 6
+      ONLINE_MODE: "true"
+      ENABLE_WHITELIST: "true"
+      ENFORCE_WHITELIST: "true"
+      WHITELIST: ${MC_JOUEURS:-}
+      # Java écoute en interne, lazymc prend le 25565
+      SERVER_PORT: 25566
+      SERVER_RUNNER: /usr/local/bin/lazymc-runner
+    volumes:
+      - /volume1/applis/minecraft/${MC_PROFIL:-star-academy}:/data
+    # Java endormi = pas de réponse : le test de santé d'itzg le croirait en panne
+    healthcheck:
+      disable: true
+    mem_limit: 4g
+    # lazymc arrête proprement le serveur (sauvegarde du monde) sur Ctrl+C
+    stop_signal: SIGINT
+    stop_grace_period: 2m
+    # pour toi par Tailscale (et le réseau local) ; la Livebox ne l'ouvre pas
+    ports:
+      - "25565:25565"
+    networks:
+      minecraft:
+        ipv4_address: 10.25.65.10
+
+  # tunnel playit.gg pour les amis : connexion sortante, cible 10.25.65.10:25565
+  playit:
+    image: ghcr.io/playit-cloud/playit-agent:latest
+    container_name: playit
+    restart: unless-stopped
+    environment:
+      SECRET_KEY: ${PLAYIT_SECRET_KEY:-}
+    networks:
+      - minecraft
+    depends_on:
+      - minecraft
+
 networks:
   # ts-web (donc Caddy) et cloudflared, rien d'autre
   famille:
+  # minecraft et playit, rien d'autre (adresse fixe : le tunnel playit vise une IP)
+  minecraft:
+    ipam:
+      config:
+        - subnet: 10.25.65.0/24
