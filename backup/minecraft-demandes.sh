@@ -9,8 +9,12 @@ export PATH=/usr/local/bin:/usr/bin:/bin:$PATH
 DEPOT=/volume1/docker/dromnas
 DONNEES=/volume1/applis/minecraft
 ARCHIVES=/volume1/backup/minecraft/archives
+IMPORTS=$DONNEES/imports
 
 sql() { docker exec -i db psql -U drom -d hub -v ON_ERROR_STOP=1 -AtX "$@"; }
+
+# zips envoyés dont l'import n'a jamais été demandé
+find "$IMPORTS" -maxdepth 1 -name '*.zip' -mtime +1 -delete 2>/dev/null
 
 ligne=$(echo "select id, action, coalesce(profil, ''), coalesce(monde, ''), coalesce(graine, ''), coalesce(pseudo, '') from mc_prendre();" | sql -F '|') || exit 1
 [ -n "$ligne" ] || exit 0
@@ -122,6 +126,41 @@ case "$action" in
     tar tzf "$archive" | grep -q "^$monde/level.dat$" || echouer "L'archive est illisible, le monde est intact."
     rm -rf "${DONNEES:?}/${actif_profil:?}/${monde:?}"
     terminer faite "$monde archivé ($(du -sh "$archive" | cut -f1)) dans backup/minecraft/archives." ;;
+
+  monde_importer)
+    zip="$IMPORTS/$profil--$monde.zip"
+    [ -f "$zip" ] || refuser "Le zip de $monde n'est pas arrivé sur le NAS : renvoie-le."
+    jeter() { rm -f "$zip"; refuser "$1"; }
+    [ -f "$DEPOT/minecraft/profils/$profil.env" ] || jeter "Pas de profil $profil dans le dépôt."
+    [ ! -e "$DONNEES/$profil/$monde" ] || jeter "Un monde $monde existe déjà dans ce profil."
+    liste=$(unzip -Z1 "$zip" 2>/dev/null) || jeter "Zip illisible."
+    # chemins piégés (absolus, remontées, antislashs) et liens symboliques
+    printf '%s\n' "$liste" | grep -Eq '^/|(^|/)\.\.(/|$)|\\' && jeter "Zip refusé : il contient des chemins dangereux."
+    unzip -Z "$zip" | grep -q '^l' && jeter "Zip refusé : il contient des liens."
+    # le monde = le dossier du level.dat le moins profond
+    niveau=$(printf '%s\n' "$liste" | grep -E '(^|/)level\.dat$' | awk -F/ '{ print NF "\t" $0 }' | sort -n | head -1 | cut -f2)
+    [ -n "$niveau" ] || jeter "Pas de level.dat dans ce zip : ce n'est pas un monde Minecraft."
+    prefixe=${niveau%level.dat}
+    total=$(unzip -Zt "$zip" | sed -n 's/.*files*, \([0-9]*\) bytes uncompressed.*/\1/p')
+    libre=$(df -Pk "$DONNEES" | awk 'NR == 2 { print $4 }')
+    [ $(( ${total:-0} / 1024 * 2 + 1048576 )) -lt "${libre:-0}" ] || jeter "Pas assez de place sur le SSD pour ce monde."
+    tmp="$IMPORTS/.import-$id"
+    mkdir -p "$tmp"
+    if ! unzip -q "$zip" -d "$tmp" || [ ! -f "$tmp/${prefixe}level.dat" ]; then
+      rm -rf "${tmp:?}"
+      jeter "Décompression ratée, rien n'a été changé."
+    fi
+    if [ ! -d "$DONNEES/$profil" ]; then mkdir -p "$DONNEES/$profil"; droits "$DONNEES/$profil"; fi
+    if [ -z "$prefixe" ]; then
+      mv "$tmp" "$DONNEES/$profil/$monde"
+    else
+      mv "$tmp/${prefixe%/}" "$DONNEES/$profil/$monde"
+      rm -rf "${tmp:?}"
+    fi
+    rm -f "$DONNEES/$profil/$monde/session.lock"
+    droits "$DONNEES/$profil/$monde"
+    rm -f "$zip"
+    terminer faite "Monde $monde importé dans $profil ($(du -sh "$DONNEES/$profil/$monde" | cut -f1)) : « Jouer dessus » pour l'utiliser." ;;
 
   profil)
     [ "$profil" != "$actif_profil" ] || refuser "$profil est déjà le profil en service."

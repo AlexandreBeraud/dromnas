@@ -71,6 +71,10 @@ hub.dromnas.win {
 		header Cache-Control "no-store"
 		file_server
 	}
+	# monde Minecraft (.zip) envoyé depuis la page Minecraft
+	handle /mc-import {
+		reverse_proxy mc-import:3000
+	}
 	import app hub
 }
 
