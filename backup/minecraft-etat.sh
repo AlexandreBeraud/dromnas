@@ -73,6 +73,32 @@ elif [ -n "$statut" ]; then
   etat=arrete
 fi
 
+# pour la page Minecraft : choix en service, profils du dépôt et leurs mondes, joueurs autorisés, archives
+DONNEES=/volume1/applis/minecraft
+liste() { awk 'NR > 1 { printf "," } { printf "%s", $0 }'; }
+choix_profil=$(sed -n 's/^MC_PROFIL=//p' "$DONNEES/actif.env" 2>/dev/null)
+choix_monde=$(sed -n 's/^LEVEL=//p' "$DONNEES/actif.env" 2>/dev/null)
+profils=$(for f in /volume1/docker/dromnas/minecraft/profils/*.env; do
+  [ -f "$f" ] || continue
+  p=$(basename "$f" .env)
+  printf '%s' "$p" | grep -Eq '^[a-z0-9][a-z0-9-]{0,39}$' || continue
+  mondes=$(for l in "$DONNEES/$p"/*/level.dat; do
+    [ -f "$l" ] || continue
+    d=${l%/level.dat}; m=${d##*/}
+    printf '%s' "$m" | grep -Eq '^[A-Za-z0-9][A-Za-z0-9_-]{0,39}$' || continue
+    printf '{"nom":"%s","taille":%s,"modifie":%s}\n' "$m" "$(du -sk "$d" | cut -f1)" "$(stat -c %Y "$l")"
+  done | liste)
+  printf '{"id":"%s","version":%s,"memoire":%s,"mondes":[%s]}\n' "$p" \
+    "$(j "$(sed -n 's/^LAZYMC_VERSION=//p' "$f" | tr -d '\r')")" "$(j "$(sed -n 's/^MEMORY=//p' "$f" | tr -d '\r')")" "$mondes"
+done | liste)
+autorises=$(sed 's/\r$//' "$DONNEES/joueurs.txt" 2>/dev/null | grep -E '^[A-Za-z0-9_]{3,16}$' | sed 's/.*/"&"/' | liste)
+archives=$(for a in /volume1/backup/minecraft/archives/*.tar.gz; do
+  [ -f "$a" ] || continue
+  n=${a##*/}
+  printf '%s' "$n" | grep -Eq '^[A-Za-z0-9_.-]+$' || continue
+  printf '{"fichier":"%s","taille":%s,"date":%s}\n' "$n" "$(du -sk "$a" | cut -f1)" "$(stat -c %Y "$a")"
+done | liste)
+
 cat > "$DEST/minecraft.json.tmp" <<FIN
 {
   "maj": $(date +%s),
@@ -84,7 +110,11 @@ cat > "$DEST/minecraft.json.tmp" <<FIN
   "joueurs": [$joueurs],
   "max": $max,
   "echecs": $echecs,
-  "memoire": { "utilise": $mem_util, "limite": $mem_lim }
+  "memoire": { "utilise": $mem_util, "limite": $mem_lim },
+  "choix": { "profil": $(j "$choix_profil"), "monde": $(j "$choix_monde") },
+  "profils": [$profils],
+  "autorises": [$autorises],
+  "archives": [$archives]
 }
 FIN
 mv "$DEST/minecraft.json.tmp" "$DEST/minecraft.json"

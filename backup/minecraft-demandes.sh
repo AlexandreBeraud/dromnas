@@ -1,0 +1,141 @@
+#!/bin/sh
+# Demandes de la page Minecraft du Hub (table mc_demandes de la base hub) :
+# le cron en prend une par minute, l'applique et écrit le résultat.
+# Changer de profil, de monde ou de joueurs = refusé si quelqu'un joue, sauvegarde d'abord,
+# minecraft/appliquer puis « docker compose up -d minecraft ».
+set -u
+export PATH=/usr/local/bin:/usr/bin:/bin:$PATH
+
+DEPOT=/volume1/docker/dromnas
+DONNEES=/volume1/applis/minecraft
+ARCHIVES=/volume1/backup/minecraft/archives
+
+sql() { docker exec -i db psql -U drom -d hub -v ON_ERROR_STOP=1 -AtX "$@"; }
+
+ligne=$(echo "select id, action, coalesce(profil, ''), coalesce(monde, ''), coalesce(graine, ''), coalesce(pseudo, '') from mc_prendre();" | sql -F '|') || exit 1
+[ -n "$ligne" ] || exit 0
+IFS='|' read -r id action profil monde graine pseudo <<FIN
+$ligne
+FIN
+
+terminer() {
+  echo "$(date '+%F %T') demande $id ($action) : $1 : $2"
+  sql -v id="$id" -v r="$1" -v m="$2" >/dev/null <<'FIN'
+select mc_terminer(:id, :'r', :'m');
+FIN
+  exit 0
+}
+refuser() { terminer refusee "$1"; }
+echouer() { terminer erreur "$1"; }
+
+# mêmes formats que la base, ces valeurs deviennent des noms de dossiers
+valide() { printf '%s' "$2" | grep -Eq "$1"; }
+[ -z "$profil" ] || valide '^[a-z0-9][a-z0-9-]{0,39}$' "$profil" || refuser "Profil invalide."
+[ -z "$monde" ] || valide '^[A-Za-z0-9][A-Za-z0-9_-]{0,39}$' "$monde" || refuser "Nom de monde invalide."
+[ -z "$graine" ] || valide '^-?[A-Za-z0-9_]{1,32}$' "$graine" || refuser "Graine invalide."
+[ -z "$pseudo" ] || valide '^[A-Za-z0-9_]{3,16}$' "$pseudo" || refuser "Pseudo invalide."
+
+# choix en service
+actif_profil=$(sed -n 's/^MC_PROFIL=//p' "$DONNEES/actif.env" 2>/dev/null)
+actif_monde=$(sed -n 's/^LEVEL=//p' "$DONNEES/actif.env" 2>/dev/null)
+[ -n "$actif_profil" ] && [ -n "$actif_monde" ] || echouer "actif.env illisible : relancer minecraft/appliquer à la main."
+
+# personne en ligne ? (serveur endormi = personne)
+occupe() {
+  if liste=$(docker exec minecraft rcon-cli list 2>/dev/null) && printf '%s' "$liste" | grep -q 'players online'; then
+    n=$(printf '%s' "$liste" | sed -n 's/^There are \([0-9]*\) of.*/\1/p')
+    if [ "${n:-0}" -gt 0 ]; then
+      refuser "$(printf '%s' "$liste" | sed -n 's/.*players online: *//p' | tr -d '\r') en jeu : réessaie quand plus personne n'est connecté."
+    fi
+  elif docker exec minecraft sh -c 'grep -qx java /proc/[0-9]*/comm' 2>/dev/null; then
+    refuser "Le serveur est en train de démarrer : réessaie dans 2 minutes."
+  fi
+}
+
+sauvegarder() {
+  sh /backup/minecraft.sh 2>>/volume1/backup/minecraft/minecraft.log || echouer "La sauvegarde a échoué, rien n'a été changé (voir minecraft.log)."
+}
+
+# droits du conteneur (uid 1000), sans les ACL d'UGOS
+droits() {
+  chown -R 1000:1000 "$1"
+  command -v setfacl >/dev/null && setfacl -R -b "$1"
+  chmod 755 "$1"
+}
+
+relancer() {
+  sh "$DEPOT/minecraft/appliquer" "$1" "$2" ${3:+"$3"} >/dev/null || echouer "minecraft/appliquer a refusé : rien n'a été relancé."
+  docker compose --project-directory "$DEPOT" -f "$DEPOT/compose.yml" up -d minecraft >/dev/null 2>&1 \
+    || echouer "docker compose n'a pas pu relancer minecraft."
+}
+
+pseudo_autorise() { grep -qix "$1" "$DONNEES/joueurs.txt" 2>/dev/null; }
+
+case "$action" in
+  sauvegarder)
+    sauvegarder
+    terminer faite "$(tail -n 1 /volume1/backup/minecraft/minecraft.log | cut -c21-)" ;;
+
+  joueur_ajouter)
+    pseudo_autorise "$pseudo" && refuser "$pseudo est déjà autorisé."
+    # même vérification qu'itzg au démarrage : un pseudo inconnu bloquerait le serveur
+    rep=$(curl -sS -m 15 -A dromnas "https://playerdb.co/api/player/minecraft/$pseudo" 2>/dev/null) \
+      || echouer "Impossible de vérifier le pseudo (playerdb ne répond pas) : réessaie plus tard."
+    nom=$(printf '%s' "$rep" | jq -r 'if .success then .data.player.username else empty end' 2>/dev/null)
+    valide '^[A-Za-z0-9_]{3,16}$' "$nom" || refuser "Pseudo introuvable chez Mojang : $pseudo."
+    occupe
+    echo "$nom" >> "$DONNEES/joueurs.txt"
+    relancer "$actif_profil" "$actif_monde"
+    terminer faite "$nom ajouté, serveur relancé." ;;
+
+  joueur_retirer)
+    pseudo_autorise "$pseudo" || refuser "$pseudo n'est pas dans la liste."
+    [ "$(grep -civx "$pseudo" "$DONNEES/joueurs.txt")" -gt 0 ] || refuser "Il faut garder au moins un joueur."
+    occupe
+    grep -vix "$pseudo" "$DONNEES/joueurs.txt" > "$DONNEES/joueurs.txt.tmp" && mv "$DONNEES/joueurs.txt.tmp" "$DONNEES/joueurs.txt"
+    relancer "$actif_profil" "$actif_monde"
+    terminer faite "$pseudo retiré, serveur relancé." ;;
+
+  monde_jouer)
+    [ "$monde" != "$actif_monde" ] || refuser "$monde est déjà le monde en service."
+    [ -f "$DONNEES/$actif_profil/$monde/level.dat" ] || refuser "Pas de monde $monde dans ce profil."
+    occupe
+    sauvegarder
+    droits "$DONNEES/$actif_profil/$monde"
+    relancer "$actif_profil" "$monde"
+    terminer faite "Le serveur joue maintenant sur $monde (sauvegarde faite avant)." ;;
+
+  monde_nouveau)
+    [ ! -e "$DONNEES/$actif_profil/$monde" ] || refuser "Un dossier $monde existe déjà dans ce profil."
+    occupe
+    sauvegarder
+    relancer "$actif_profil" "$monde" "$graine"
+    terminer faite "Nouveau monde $monde : il sera créé à la première connexion${graine:+ (graine $graine)}." ;;
+
+  monde_archiver)
+    [ "$monde" != "$actif_monde" ] || refuser "Le monde en service ne s'archive pas : joue d'abord sur un autre."
+    [ -f "$DONNEES/$actif_profil/$monde/level.dat" ] || refuser "Pas de monde $monde dans ce profil."
+    mkdir -p "$ARCHIVES"
+    archive="$ARCHIVES/$actif_profil-$monde-$(date +%F-%H%M).tar.gz"
+    tar czf "$archive" -C "$DONNEES/$actif_profil" "$monde" || echouer "L'archive a échoué, le monde est intact."
+    # le dossier ne part qu'une fois l'archive relue
+    tar tzf "$archive" | grep -q "^$monde/level.dat$" || echouer "L'archive est illisible, le monde est intact."
+    rm -rf "${DONNEES:?}/${actif_profil:?}/${monde:?}"
+    terminer faite "$monde archivé ($(du -sh "$archive" | cut -f1)) dans backup/minecraft/archives." ;;
+
+  profil)
+    [ "$profil" != "$actif_profil" ] || refuser "$profil est déjà le profil en service."
+    [ -f "$DEPOT/minecraft/profils/$profil.env" ] || refuser "Pas de profil $profil dans le dépôt."
+    occupe
+    sauvegarder
+    nouveau=non
+    if [ ! -d "$DONNEES/$profil" ]; then nouveau=oui; mkdir -p "$DONNEES/$profil"; droits "$DONNEES/$profil"; fi
+    relancer "$profil" "${monde:-world}"
+    if [ "$nouveau" = oui ]; then
+      terminer faite "Profil $profil activé : le pack se télécharge au premier démarrage (plusieurs minutes)."
+    fi
+    terminer faite "Profil $profil activé, monde ${monde:-world}." ;;
+
+  *)
+    refuser "Action inconnue." ;;
+esac

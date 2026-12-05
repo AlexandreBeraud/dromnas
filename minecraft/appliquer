@@ -1,6 +1,6 @@
 #!/bin/sh
 # Écrit le choix du serveur Minecraft : profil, monde et joueurs autorisés.
-#   appliquer <profil> <monde>
+#   appliquer <profil> <monde> [graine]   (la graine ne sert qu'à un monde qui n'existe pas encore)
 # Lancé par le conteneur cron (demandes de la page Minecraft du Hub) ou à la main avec sudo.
 # Ne relance rien : il faut ensuite « docker compose up -d minecraft ».
 #
@@ -14,11 +14,13 @@ DEPOT=$(cd "$(dirname "$0")" && pwd)
 DONNEES=/volume1/applis/minecraft
 profil=${1:-}
 monde=${2:-}
+graine=${3:-}
 
 erreur() { echo "appliquer : $*" >&2; exit 1; }
 
 printf '%s' "$profil" | grep -Eq '^[a-z0-9][a-z0-9-]{0,39}$' || erreur "profil invalide : « $profil »"
 printf '%s' "$monde" | grep -Eq '^[A-Za-z0-9][A-Za-z0-9_-]{0,39}$' || erreur "monde invalide : « $monde »"
+[ -z "$graine" ] || printf '%s' "$graine" | grep -Eq '^-?[A-Za-z0-9_]{1,32}$' || erreur "graine invalide : « $graine »"
 
 # seuls les profils du dépôt sont acceptés
 fichier=$DEPOT/profils/$profil.env
@@ -35,8 +37,9 @@ fi
 {
   echo "# écrit par minecraft/appliquer le $(date '+%F %T') : ne pas modifier à la main"
   echo "MC_PROFIL=$profil"
-  sed 's/\r$//' "$fichier" | grep -Ev '^(MC_PROFIL|LEVEL|WHITELIST)='
+  sed 's/\r$//' "$fichier" | grep -Ev '^(MC_PROFIL|LEVEL|SEED|WHITELIST)='
   echo "LEVEL=$monde"
+  if [ -n "$graine" ]; then echo "SEED=$graine"; fi
   echo "WHITELIST=$joueurs"
 } > "$DONNEES/actif.env.tmp"
 mv "$DONNEES/actif.env.tmp" "$DONNEES/actif.env"
