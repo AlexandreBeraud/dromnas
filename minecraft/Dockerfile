@@ -9,12 +9,17 @@ FROM rust:1-alpine AS lazymc
 RUN apk add --no-cache musl-dev git
 # v0.2.10, épinglée sur son commit : la 0.2.11 ne sait plus lire le statut
 # d'un serveur d'avant la 1.20.3 et le croit en démarrage pour toujours
-RUN cargo install --locked --no-default-features --root /out \
-    --git https://github.com/timvisee/lazymc --rev e54025f02f105930defe9035244d4bac6f05d072 lazymc
+WORKDIR /src
+RUN git clone https://github.com/timvisee/lazymc . \
+ && git checkout e54025f02f105930defe9035244d4bac6f05d072
+# libc et getrandom de son Cargo.lock appellent open64, que le musl d'Alpine n'a plus
+RUN cargo update -p libc -p getrandom \
+ && cargo build --release --no-default-features \
+ && cp target/release/lazymc /lazymc
 
 FROM itzg/minecraft-server:${JAVA}
 
-COPY --from=lazymc /out/bin/lazymc /usr/local/bin/lazymc
+COPY --from=lazymc /lazymc /usr/local/bin/lazymc
 COPY lazymc-runner /usr/local/bin/lazymc-runner
 COPY lazymc.toml /etc/lazymc.toml
 # au cas où Git sous Windows aurait mis des CRLF ; droits refaits, ceux du NAS ne suivent pas
