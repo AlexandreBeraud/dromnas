@@ -7,9 +7,10 @@ ARG JAVA=java17
 # l'image java17 d'itzg (Ubuntu 20.04) n'a que la 2.31
 FROM rust:1-alpine AS lazymc
 RUN apk add --no-cache musl-dev git
-# v0.2.11, épinglée sur son commit
+# v0.2.10, épinglée sur son commit : la 0.2.11 ne sait plus lire le statut
+# d'un serveur d'avant la 1.20.3 et le croit en démarrage pour toujours
 RUN cargo install --locked --no-default-features --root /out \
-    --git https://github.com/timvisee/lazymc --rev d058164aa6012b216eaae28e5581a6130dfeb7e6 lazymc
+    --git https://github.com/timvisee/lazymc --rev e54025f02f105930defe9035244d4bac6f05d072 lazymc
 
 FROM itzg/minecraft-server:${JAVA}
 

@@ -23,7 +23,7 @@ minimum_online_time = 120
 
 [motd]
 sleeping = "§7Le serveur dort.\n§2Connecte-toi pour le réveiller."
-starting = "§2Le serveur démarre...\n§7Encore une ou deux minutes."
+starting = "§2Le serveur démarre...\n§7Encore deux ou trois minutes."
 stopping = "§7Le serveur s'endort...\n§7Réessaie dans une minute."
 from_server = false
 
@@ -31,7 +31,7 @@ from_server = false
 methods = ["kick"]
 
 [join.kick]
-starting = "Le serveur démarre.\n\nReviens dans 2 minutes."
+starting = "Le serveur démarre.\n\nReviens dans 3 minutes."
 stopping = "Le serveur s'endort.\n\nRéessaie dans une minute pour le réveiller."
 
 [rcon]
@@ -41,4 +41,4 @@ enabled = false
 rewrite_server_properties = true
 
 [config]
-version = "0.2.11"
+version = "0.2.10"
