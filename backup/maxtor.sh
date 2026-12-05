@@ -14,8 +14,10 @@ DEST=$DISQUE/DromNAS
 mkdir -p "$DEST"
 DERNIER=$(ls -1d "$DEST"/20??-??-?? 2>/dev/null | grep -v "/$JOUR$" | tail -1 || true)
 
-rsync -a --delete ${DERNIER:+--link-dest="$DERNIER"} \
+# -H : les copies Minecraft du jour sont des liens vers celles de la veille, on les garde liées
+rsync -aH --delete ${DERNIER:+--link-dest="$DERNIER"} \
   --exclude 'docker/dromnas/pgdata/' --exclude 'docker/dromnas/vaultwarden/' \
+  --exclude 'applis/minecraft/imports/' \
   --exclude '@*/' --exclude '.@*/' --exclude '#recycle/' \
   /volume1/photos /volume1/fichiers /volume1/applis /volume1/backup /volume1/docker \
   "$DEST/$JOUR.tmp/"
