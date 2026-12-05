@@ -301,7 +301,7 @@ services:
     # root comme daglega-uploads : les ACL d'UGOS du dépôt empêchent l'uid 1000 de lire /app
     user: "0:0"
     environment:
-      MC_IMPORT_MAX_GO: "4"
+      MC_IMPORT_MAX_GO: "20"
     volumes:
       - ./minecraft/import:/app:ro
       - /volume1/applis/minecraft/imports:/imports
