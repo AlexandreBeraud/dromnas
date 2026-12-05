@@ -2,6 +2,8 @@
 30 2 * * * /backup/dump.sh >> /volume1/backup/dumps/cron.log 2>&1
 # sauvegarde PTCG, visible dans ses Réglages
 45 2 * * * /volume1/docker/repos/ptcg/jobs/backup.sh >> /volume1/docker/repos/ptcg/jobs/backup.log 2>&1
+# Minecraft : archive des mondes de chaque profil, reprise par la copie Maxtor de 4 h
+45 3 * * * mkdir -p /volume1/backup/minecraft && sh /backup/minecraft.sh 2>> /volume1/backup/minecraft/minecraft.log
 # copie vers le Maxtor, après les instantanés de 3 h
 0 4 * * * /backup/maxtor.sh 2>> /volume1/backup/maxtor.log
 # Ekus : écritures du jour des échéances et des crédits (avant le dump de 2 h 30)
