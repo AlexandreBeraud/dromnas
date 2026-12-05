@@ -53,6 +53,12 @@ maxtor_derniere=$(tail -1 $B/maxtor.log 2>/dev/null)
 ptcg_date=$(sec "$(derniere /volume1/docker/repos/ptcg/jobs/backup.log ' OK ')")
 ekus_date=$(sec "$(derniere $B/ekus/jobs.log '|{')")
 
+# mondes Minecraft : « … ok (1 profil(s), 7.4M, serveur réveillé : non) »
+mc_ligne=$(grep -a ' ok (' $B/minecraft/minecraft.log 2>/dev/null | tail -1)
+mc_date=$(sec "$(printf '%s' "$mc_ligne" | cut -c1-19)")
+mc_profils=$(printf '%s' "$mc_ligne" | sed -n 's/.*ok (\([0-9]*\) profil.*/\1/p')
+mc_taille=$(printf '%s' "$mc_ligne" | sed -n 's/.*profil(s), \([^,]*\),.*/\1/p')
+
 conteneurs=$(docker ps -a --format '{"nom":{{json .Names}},"etat":{{json .State}},"statut":{{json .Status}}}' 2>/dev/null \
   | sort | awk 'NR > 1 { printf "," } { printf "%s", $0 }')
 
@@ -68,6 +74,7 @@ cat > "$DEST/etat.json.tmp" <<FIN
   "maxtor": { "date": $maxtor_date, "taille": $(j "$maxtor_taille"), "derniere": $(j "$maxtor_derniere") },
   "ptcg": { "date": $ptcg_date },
   "ekus": { "date": $ekus_date },
+  "minecraft": { "date": $mc_date, "profils": ${mc_profils:-0}, "taille": $(j "$mc_taille") },
   "conteneurs": [$conteneurs]
 }
 FIN

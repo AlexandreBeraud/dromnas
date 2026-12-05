@@ -64,8 +64,9 @@ ptcg.dromnas.win {
 }
 
 hub.dromnas.win {
-	# relevé du NAS écrit par le conteneur cron (backup/etat.sh)
-	handle /etat.json {
+	# relevés écrits par le conteneur cron (backup/etat.sh, backup/minecraft-etat.sh)
+	@releves path /etat.json /minecraft.json
+	handle @releves {
 		root * /srv-etat
 		header Cache-Control "no-store"
 		file_server
