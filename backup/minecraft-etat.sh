@@ -93,8 +93,18 @@ profils=$(for f in /volume1/docker/dromnas/minecraft/profils/*.env; do
   val() { v=$(sed -n "s/^$1=//p" "$r" 2>/dev/null | tr -d '\r'); [ -n "$v" ] || v=$(sed -n "s/^$2=//p" "$sp" 2>/dev/null | tr -d '\r'); printf '%s' "$v"; }
   reglages=$(printf '{"mode":%s,"difficulte":%s,"imposer":%s,"pvp":%s,"vol":%s}' \
     "$(j "$(val MODE gamemode)")" "$(j "$(val DIFFICULTY difficulty)")" "$(j "$(val FORCE_GAMEMODE force-gamemode)")" "$(j "$(val PVP pvp)")" "$(j "$(val ALLOW_FLIGHT allow-flight)")")
-  printf '{"id":"%s","version":%s,"memoire":%s,"reglages":%s,"mondes":[%s]}\n' "$p" \
-    "$(j "$(sed -n 's/^LAZYMC_VERSION=//p' "$f" | tr -d '\r')")" "$(j "$(sed -n 's/^MEMORY=//p' "$f" | tr -d '\r')")" "$reglages" "$mondes"
+  # icône : celle choisie sur la page, sinon celle du serveur ; copiée là où Caddy la sert
+  icone=null
+  for src in "$DONNEES/$p/icone.png" "$DONNEES/$p/icone.jpg" "$DONNEES/$p/server-icon.png"; do
+    [ -f "$src" ] || continue
+    copie="$DEST/mc-icone-$p.${src##*.}"
+    cmp -s "$src" "$copie" || cp "$src" "$copie"
+    icone=$(j "/mc-icone-$p.${src##*.}?v=$(stat -c %Y "$src")")
+    break
+  done
+  printf '{"id":"%s","version":%s,"memoire":%s,"motd":%s,"icone":%s,"reglages":%s,"mondes":[%s]}\n' "$p" \
+    "$(j "$(sed -n 's/^LAZYMC_VERSION=//p' "$f" | tr -d '\r')")" "$(j "$(sed -n 's/^MEMORY=//p' "$f" | tr -d '\r')")" \
+    "$(j "$(sed -n 's/^MOTD=//p' "$f" | tr -d '\r')")" "$icone" "$reglages" "$mondes"
 done | liste)
 autorises=$(sed 's/\r$//' "$DONNEES/joueurs.txt" 2>/dev/null | grep -E '^[A-Za-z0-9_]{3,16}$' | sed 's/.*/"&"/' | liste)
 # ops.txt s'il existe, sinon les ops actuels du profil en service

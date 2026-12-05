@@ -1,12 +1,14 @@
-// Réception d'un monde Minecraft (.zip) envoyé depuis la page Minecraft du Hub.
-// N'écrit que dans /imports, sous le nom <profil>--<monde>.zip ; le cron le vérifie,
-// le décompresse dans le profil et le supprime (backup/minecraft-demandes.sh).
+// Réception des fichiers envoyés depuis la page Minecraft du Hub :
+//   POST /mc-import?profil=…&monde=…  un monde en .zip  → <profil>--<monde>.zip
+//   POST /mc-icone?profil=…           l'icône du serveur → <profil>--icone.png|jpg
+// N'écrit que dans /imports ; le cron vérifie et range (backup/minecraft-demandes.sh).
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
 
 const DOSSIER = '/imports';
 const MAX = Number(process.env.MC_IMPORT_MAX_GO || 4) * 1024 ** 3;
+const MAX_ICONE = 5 * 1024 ** 2;
 const RE_NOM = /^[a-z0-9][a-z0-9-]{0,39}$/;
 let occupe = false;
 
@@ -22,23 +24,21 @@ function repondre(res, code, corps) {
   res.end(JSON.stringify(corps));
 }
 
-const serveur = http.createServer((req, res) => {
-  const url = new URL(req.url, 'http://local');
-  if (req.method !== 'POST' || url.pathname !== '/mc-import') return repondre(res, 404, { message: 'Introuvable.' });
+// type d'après les premiers octets du fichier
+const debutDe = octets => Buffer.from(octets);
+const ZIP = debutDe([0x50, 0x4b, 0x03, 0x04]);
+const PNG = debutDe([0x89, 0x50, 0x4e, 0x47]);
+const JPG = debutDe([0xff, 0xd8, 0xff]);
 
-  const profil = url.searchParams.get('profil') || '';
-  const monde = url.searchParams.get('monde') || '';
-  const taille = Number(req.headers['content-length'] || 0);
-  if (!RE_NOM.test(profil) || !RE_NOM.test(monde)) return repondre(res, 400, { message: 'Profil ou nom de monde invalide.' });
+// reçoit le corps de la requête dans /imports, puis choisit le nom final d'après son début
+function recevoir(req, res, { taille, max, nommer, dejaLa = false }) {
   if (!taille) return repondre(res, 411, { message: 'Taille du fichier inconnue.' });
-  if (taille > MAX) return repondre(res, 413, { message: `Fichier trop gros : ${MAX / 1024 ** 3} Go au plus.` });
+  if (taille > max) return repondre(res, 413, { message: `Fichier trop gros : ${max >= 1024 ** 3 ? `${max / 1024 ** 3} Go` : `${max / 1024 ** 2} Mo`} au plus.` });
   if (occupe) return repondre(res, 409, { message: 'Un autre envoi est en cours.' });
-
-  const final = path.join(DOSSIER, `${profil}--${monde}.zip`);
-  if (fs.existsSync(final)) return repondre(res, 409, { message: 'Un zip du même nom attend déjà son import.' });
+  if (dejaLa) return repondre(res, 409, { message: 'Un fichier du même nom attend déjà son import.' });
 
   occupe = true;
-  const part = `${final}.part`;
+  const part = path.join(DOSSIER, `envoi-${Date.now()}.part`);
   const sortie = fs.createWriteStream(part);
   let recu = 0;
   let debut = Buffer.alloc(0);
@@ -68,12 +68,46 @@ const serveur = http.createServer((req, res) => {
   sortie.on('finish', () => {
     if (fini) return;
     if (recu !== taille) return terminer(400, { message: 'Envoi incomplet.' });
-    // un zip commence par « PK\x03\x04 »
-    if (!debut.equals(Buffer.from([0x50, 0x4b, 0x03, 0x04]))) return terminer(400, { message: 'Ce fichier n’est pas un zip.' });
-    fs.renameSync(part, final);
-    terminer(200, { fichier: path.basename(final), taille: recu });
+    const nom = nommer(debut);
+    if (!nom.fichier) return terminer(400, { message: nom.erreur });
+    fs.renameSync(part, path.join(DOSSIER, nom.fichier));
+    terminer(200, { fichier: nom.fichier, taille: recu });
   });
   req.pipe(sortie);
+}
+
+const serveur = http.createServer((req, res) => {
+  const url = new URL(req.url, 'http://local');
+  if (req.method !== 'POST') return repondre(res, 404, { message: 'Introuvable.' });
+  const profil = url.searchParams.get('profil') || '';
+  const taille = Number(req.headers['content-length'] || 0);
+
+  if (url.pathname === '/mc-import') {
+    const monde = url.searchParams.get('monde') || '';
+    if (!RE_NOM.test(profil) || !RE_NOM.test(monde)) return repondre(res, 400, { message: 'Profil ou nom de monde invalide.' });
+    const fichier = `${profil}--${monde}.zip`;
+    return recevoir(req, res, {
+      taille, max: MAX,
+      dejaLa: fs.existsSync(path.join(DOSSIER, fichier)),
+      nommer: d => d.equals(ZIP) ? { fichier } : { erreur: 'Ce fichier n’est pas un zip.' },
+    });
+  }
+
+  if (url.pathname === '/mc-icone') {
+    if (!RE_NOM.test(profil)) return repondre(res, 400, { message: 'Profil invalide.' });
+    // une nouvelle icône remplace celle qui attendait encore
+    return recevoir(req, res, {
+      taille, max: MAX_ICONE,
+      nommer: d => {
+        const ext = d.equals(PNG) ? 'png' : d.subarray(0, 3).equals(JPG) ? 'jpg' : null;
+        if (!ext) return { erreur: 'L’icône doit être une image PNG ou JPG.' };
+        for (const e of ['png', 'jpg']) fs.rmSync(path.join(DOSSIER, `${profil}--icone.${e}`), { force: true });
+        return { fichier: `${profil}--icone.${ext}` };
+      },
+    });
+  }
+
+  repondre(res, 404, { message: 'Introuvable.' });
 });
 
 // Node coupe une requête au bout de 5 min par défaut : un gros monde par Tailscale prend plus longtemps

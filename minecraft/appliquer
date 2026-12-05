@@ -8,7 +8,7 @@
 #   actif.env  le fichier du profil (minecraft/profils/<profil>.env) + LEVEL + WHITELIST
 #   actif      lien vers le dossier du profil, monté sur /data
 # et lit joueurs.txt (un pseudo Java par ligne), ops.txt (opérateurs, parmi les joueurs)
-# et <profil>/reglages.env (mode de jeu, difficulté, PvP, vol).
+# et <profil>/reglages.env (mode de jeu, difficulté, PvP, vol), et <profil>/icone.png|jpg s'il y en a une.
 set -eu
 
 DEPOT=$(cd "$(dirname "$0")" && pwd)
@@ -47,11 +47,15 @@ fi
 {
   echo "# écrit par minecraft/appliquer le $(date '+%F %T') : ne pas modifier à la main"
   echo "MC_PROFIL=$profil"
-  sed 's/\r$//' "$fichier" | grep -Ev '^(MC_PROFIL|LEVEL|SEED|WHITELIST|OPS|MODE|DIFFICULTY|FORCE_GAMEMODE|PVP|ALLOW_FLIGHT)='
+  sed 's/\r$//' "$fichier" | grep -Ev '^(MC_PROFIL|LEVEL|SEED|WHITELIST|OPS|MODE|DIFFICULTY|FORCE_GAMEMODE|PVP|ALLOW_FLIGHT|ICON|OVERRIDE_ICON)='
   # réglages du profil choisis sur la page, valeurs connues seulement
   sed 's/\r$//' "$DONNEES/$profil/reglages.env" 2>/dev/null \
     | grep -E '^(MODE=(survival|creative|adventure|spectator)|DIFFICULTY=(peaceful|easy|normal|hard)|(FORCE_GAMEMODE|PVP|ALLOW_FLIGHT)=(true|false))$' || true
   echo "LEVEL=$monde"
+  # icône choisie sur la page : itzg la recadre et la convertit en server-icon.png
+  for e in png jpg; do
+    if [ -f "$DONNEES/$profil/icone.$e" ]; then echo "ICON=/data/icone.$e"; echo "OVERRIDE_ICON=true"; break; fi
+  done
   if [ -n "$graine" ]; then echo "SEED=$graine"; fi
   echo "WHITELIST=$joueurs"
   if [ "$gere_ops" = oui ] && [ -n "$ops" ]; then echo "OPS=$ops"; fi

@@ -129,6 +129,32 @@ case "$action" in
     relancer "$actif_profil" "$actif_monde"
     terminer faite "$pseudo n'est plus op, serveur relancé." ;;
 
+  icone)
+    [ -f "$DEPOT/minecraft/profils/$profil.env" ] || refuser "Pas de profil $profil dans le dépôt."
+    src=
+    for e in png jpg; do [ -f "$IMPORTS/$profil--icone.$e" ] && src="$IMPORTS/$profil--icone.$e" && ext=$e; done
+    [ -n "$src" ] || refuser "L'icône n'est pas arrivée sur le NAS : renvoie-la."
+    [ "$profil" != "$actif_profil" ] || occupe
+    mkdir -p "$DONNEES/$profil"
+    rm -f "$DONNEES/$profil/icone.png" "$DONNEES/$profil/icone.jpg"
+    mv "$src" "$DONNEES/$profil/icone.$ext"
+    chown 1000:1000 "$DONNEES/$profil/icone.$ext"
+    if [ "$profil" = "$actif_profil" ]; then
+      relancer "$actif_profil" "$actif_monde"
+      terminer faite "Nouvelle icône pour $profil, serveur relancé."
+    fi
+    terminer faite "Nouvelle icône pour $profil : elle servira au prochain démarrage de ce profil." ;;
+
+  icone_retirer)
+    [ -f "$DEPOT/minecraft/profils/$profil.env" ] || refuser "Pas de profil $profil dans le dépôt."
+    [ "$profil" != "$actif_profil" ] || occupe
+    rm -f "$DONNEES/$profil/icone.png" "$DONNEES/$profil/icone.jpg" "$DONNEES/$profil/server-icon.png"
+    if [ "$profil" = "$actif_profil" ]; then
+      relancer "$actif_profil" "$actif_monde"
+      terminer faite "Icône retirée de $profil, serveur relancé."
+    fi
+    terminer faite "Icône retirée de $profil." ;;
+
   reglages)
     [ -f "$DEPOT/minecraft/profils/$profil.env" ] || refuser "Pas de profil $profil dans le dépôt."
     # valeurs connues seulement, la base les a déjà vérifiées

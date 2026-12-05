@@ -65,14 +65,15 @@ ptcg.dromnas.win {
 
 hub.dromnas.win {
 	# relevés écrits par le conteneur cron (backup/etat.sh, backup/minecraft-etat.sh)
-	@releves path /etat.json /minecraft.json
+	@releves path /etat.json /minecraft.json /mc-icone-*
 	handle @releves {
 		root * /srv-etat
 		header Cache-Control "no-store"
 		file_server
 	}
-	# monde Minecraft (.zip) envoyé depuis la page Minecraft
-	handle /mc-import {
+	# monde (.zip) ou icône envoyés depuis la page Minecraft
+	@envois path /mc-import /mc-icone
+	handle @envois {
 		reverse_proxy mc-import:3000
 	}
 	import app hub
