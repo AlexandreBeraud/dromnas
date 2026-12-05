@@ -22,7 +22,7 @@ function repondre(res, code, corps) {
   res.end(JSON.stringify(corps));
 }
 
-http.createServer((req, res) => {
+const serveur = http.createServer((req, res) => {
   const url = new URL(req.url, 'http://local');
   if (req.method !== 'POST' || url.pathname !== '/mc-import') return repondre(res, 404, { message: 'Introuvable.' });
 
@@ -74,4 +74,8 @@ http.createServer((req, res) => {
     terminer(200, { fichier: path.basename(final), taille: recu });
   });
   req.pipe(sortie);
-}).listen(3000);
+});
+
+// Node coupe une requête au bout de 5 min par défaut : un gros monde par Tailscale prend plus longtemps
+serveur.requestTimeout = 0;
+serveur.listen(3000);
